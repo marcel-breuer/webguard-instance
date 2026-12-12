@@ -2,6 +2,7 @@ version: 2
 
 multi-ecosystem-groups:
   all-dependencies:
+    open-pull-requests-limit: 1
     schedule:
       interval: daily
       time: "00:00"
@@ -14,7 +15,6 @@ updates:
     patterns:
       - "*"
     multi-ecosystem-group: all-dependencies
-    open-pull-requests-limit: 1
     assignees:
       - marcel-breuer
     groups:
@@ -27,7 +27,6 @@ updates:
     patterns:
       - "*"
     multi-ecosystem-group: all-dependencies
-    open-pull-requests-limit: 1
     assignees:
       - marcel-breuer
     groups:
@@ -40,7 +39,6 @@ updates:
     patterns:
       - "*"
     multi-ecosystem-group: all-dependencies
-    open-pull-requests-limit: 1
     assignees:
       - marcel-breuer
     groups:
@@ -53,7 +51,6 @@ updates:
     patterns:
       - "*"
     multi-ecosystem-group: all-dependencies
-    open-pull-requests-limit: 1
     assignees:
       - marcel-breuer
     groups:
