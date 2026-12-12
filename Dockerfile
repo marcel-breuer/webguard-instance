@@ -1,4 +1,4 @@
-FROM golang:1.26.10-alpine AS base
+FROM golang:1.27.4-alpine AS base
 WORKDIR /app
 RUN apk add --no-cache ca-certificates tzdata git iputils
 COPY go.mod go.sum ./
@@ -17,7 +17,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /out/webguard-instance ./cmd/webguard-instance
 
-FROM alpine:3.23 AS production
+FROM alpine:3.25 AS production
 RUN apk add --no-cache ca-certificates tzdata iputils
 RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
