@@ -73,9 +73,14 @@ jobs:
             exit 1
           fi
 
+          changed_outside_github=$(gh pr diff "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --name-only | grep -cv "^\.github/" || true)
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --merge --match-head-commit "$PR_HEAD_SHA"
 
           # A merge made with GITHUB_TOKEN does not trigger push workflows, so start them explicitly.
-          for workflow in docker-image.yml; do
-            gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.pull_request.base.ref }}"
-          done
+          if (( changed_outside_github > 0 )); then
+            for workflow in docker-image.yml; do
+              gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.pull_request.base.ref }}"
+            done
+          else
+            echo "Only .github/ changed; skipping post-merge workflows."
+          fi
