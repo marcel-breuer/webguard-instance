@@ -1,4 +1,4 @@
-FROM golang:1.27.4-alpine AS base
+FROM golang:1.27.5-alpine AS base
 WORKDIR /app
 RUN apk add --no-cache ca-certificates tzdata git iputils
 COPY go.mod go.sum ./
