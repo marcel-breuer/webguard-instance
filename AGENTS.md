@@ -71,7 +71,7 @@ Final output SHOULD normally contain only what changed, which files changed, whi
   - `internal/adapters/target`: target normalization helpers.
 - Scheduling: a run starts every minute. Response checks honor each monitoring's check interval; SSL and domain-expiration phases still run at most every five minutes.
 - Runtime model: Docker-first Go service built from `Dockerfile`, composed by `compose.yml` and `docker-compose.override.yml`.
-- CI runs Go formatting, vet, tests, race-detector tests, `govulncheck`, binary build, and a production Docker image build in `.github/workflows/ci.yml`.
+- CI (`.github/workflows/ci.yml`) runs tests, race-detector tests, binary build, and a production Docker image build. Formatting, vet, and `govulncheck` are not in CI; run them locally.
 - Release image publishing and tag changelog generation are defined in `.github/workflows/docker-image.yml`.
 
 ## Source of Truth
