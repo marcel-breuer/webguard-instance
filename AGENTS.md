@@ -308,6 +308,7 @@ When finishing test-related work, report which Docker commands were run, whether
 
 ## Git and Change Scope
 
+- For every substantial product, API, or user-facing capability change, a tracking issue MUST be opened in `marcel-breuer/webguard-landingpage` before implementation so its pages and feature copy can be updated. Routine fixes, refactors, and dependency-only changes do not qualify.
 - Limit changes to the task.
 - Do not perform unrelated refactors or format untouched files.
 - Do not manually edit generated files unless required by the task.
