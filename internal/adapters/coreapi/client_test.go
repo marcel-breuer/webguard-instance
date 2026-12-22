@@ -1014,3 +1014,66 @@ func ptr(value string) *string {
 func intPtr(value int) *int {
 	return &value
 }
+
+func TestMonitoringResponseRetryKeepsObservationTimeStable(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 12, 22, 11, 49, 0, 0, time.UTC)
+	observed := make([]any, 0, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Fatalf("decode callback payload: %v", err)
+		}
+		observation, ok := body["observation"].(map[string]any)
+		if !ok {
+			t.Fatalf("observation must be an object, got %#v", body["observation"])
+		}
+		observed = append(observed, observation["observed_at"])
+		if len(observed) == 1 {
+			writer.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		writer.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "secret-key", "de-1")
+	if err := client.PostMonitoringResponse(context.Background(), monitor.MonitoringResponsePayload{
+		MonitoringID:   "response-1",
+		IdempotencyKey: "39d4e4b3-2b2e-446c-9f79-58f6c7e35099",
+		Status:         monitor.StatusUp,
+		Observation:    &monitor.RawObservation{Type: monitor.TypeHTTP, ObservedAt: observedAt},
+	}); err != nil {
+		t.Fatalf("PostMonitoringResponse failed: %v", err)
+	}
+	want := "2026-12-22T11:49:00Z"
+	if len(observed) != 2 || observed[0] != want || observed[1] != want {
+		t.Fatalf("observed_at must be %s on every attempt, got %v", want, observed)
+	}
+}
+
+func TestSSLAndDomainCallbacksOmitObservation(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Fatalf("decode callback payload: %v", err)
+		}
+		if _, ok := body["observation"]; ok {
+			t.Fatalf("%s must not carry observation: %#v", request.URL.Path, body)
+		}
+		assertRecentReportedAt(t, body)
+		writer.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "secret-key", "de-1")
+	if err := client.PostSSLResult(context.Background(), monitor.SSLResultPayload{MonitoringID: "ssl-1", IsValid: true}); err != nil {
+		t.Fatalf("PostSSLResult failed: %v", err)
+	}
+	if err := client.PostDomainResult(context.Background(), monitor.DomainResultPayload{MonitoringID: "domain-1", IsValid: true}); err != nil {
+		t.Fatalf("PostDomainResult failed: %v", err)
+	}
+}

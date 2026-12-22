@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/marcel-breuer/webguard-instance/internal/domain/monitor"
 )
@@ -208,8 +209,9 @@ func (r *MonitoringService) executeSSL(ctx context.Context, monitoring monitor.M
 }
 
 func (r *MonitoringService) executeDomainExpiration(ctx context.Context, monitoring monitor.Monitoring) Execution {
+	observation := monitor.RawObservation{Type: monitoring.Type, ObservedAt: time.Now().UTC()}
 	status, payload, hasPayload := r.crawlDomainExpiration(ctx, monitoring)
-	execution := responseExecution(monitoring.ID, status, nil, nil)
+	execution := responseExecutionWithObservation(monitoring.ID, status, nil, nil, &observation)
 	if hasPayload {
 		execution.Domain = &payload
 	}
