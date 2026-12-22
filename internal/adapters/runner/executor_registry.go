@@ -228,6 +228,9 @@ func responseExecutionWithObservation(monitoringID string, status monitor.Status
 		HTTPStatusCode: httpStatusCode,
 		Observation:    observation,
 	}
+	if observation != nil {
+		payload.VitalValues = observation.VitalValues
+	}
 	return Execution{Response: &payload}
 }
 
