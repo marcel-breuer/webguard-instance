@@ -200,6 +200,16 @@ type MonitoringResponsePayload struct {
 	HTTPStatusCode       *int            `json:"http_status_code"`
 	CheckIntervalSeconds *int            `json:"check_interval_seconds,omitempty"`
 	Observation          *RawObservation `json:"observation,omitempty"`
+	VitalValues          *VitalValues    `json:"vital_values,omitempty"`
+}
+
+type VitalValues struct {
+	TransportSucceeded  *bool    `json:"transport_succeeded,omitempty"`
+	ConnectionSucceeded *bool    `json:"connection_succeeded,omitempty"`
+	HeartbeatReceived   *bool    `json:"heartbeat_received,omitempty"`
+	HeartbeatOverdue    *bool    `json:"heartbeat_overdue,omitempty"`
+	ObservedValues      []string `json:"observed_values,omitempty"`
+	FailureReason       *string  `json:"failure_reason,omitempty"`
 }
 
 // RawObservation contains the evidence used by Core to derive availability
@@ -218,6 +228,7 @@ type RawObservation struct {
 	DNSObservedValues []string          `json:"dns_observed_values,omitempty"`
 	DNSMatched        *bool             `json:"dns_matched,omitempty"`
 	Metadata          map[string]string `json:"metadata,omitempty"`
+	VitalValues       *VitalValues      `json:"-"`
 }
 
 type SSLResultPayload struct {

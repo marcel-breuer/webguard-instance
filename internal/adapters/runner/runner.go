@@ -381,8 +381,10 @@ func (r *MonitoringService) observeHTTPMonitoring(ctx context.Context, monitorin
 	statusCode, _, duration, err := r.httpCheck(ctx, monitoring)
 	if err != nil {
 		observation.TransportError = stringPointer("http_transport_error")
+		observation.VitalValues = &monitor.VitalValues{TransportSucceeded: boolPointer(false), FailureReason: stringPointer("http_transport_error")}
 		return monitor.StatusDown, nil, nil, observation
 	}
+	observation.VitalValues = &monitor.VitalValues{TransportSucceeded: boolPointer(true)}
 	httpStatusCode := intPointer(statusCode)
 	responseTime := roundMilliseconds(duration)
 	observation.HTTPStatusCode = httpStatusCode
@@ -399,8 +401,10 @@ func (r *MonitoringService) observeKeywordMonitoring(ctx context.Context, monito
 	if err != nil {
 		observation.TransportError = stringPointer("http_transport_error")
 		observation.KeywordMatched = boolPointer(false)
+		observation.VitalValues = &monitor.VitalValues{TransportSucceeded: boolPointer(false), FailureReason: stringPointer("http_transport_error")}
 		return monitor.StatusDown, nil, nil, observation
 	}
+	observation.VitalValues = &monitor.VitalValues{TransportSucceeded: boolPointer(true)}
 	httpStatusCode := intPointer(statusCode)
 	responseTime := roundMilliseconds(duration)
 	matched := strings.Contains(body, monitoring.Keyword)
@@ -431,6 +435,7 @@ func observePingMonitoring(ctx context.Context, monitoring monitor.Monitoring, p
 	host, err := target.Host(monitoring.Target)
 	if err != nil {
 		observation.TransportError = stringPointer("invalid_target")
+		observation.VitalValues = &monitor.VitalValues{ConnectionSucceeded: boolPointer(false), FailureReason: stringPointer("invalid_target")}
 		return monitor.StatusDown, nil, observation
 	}
 	// Resolve and validate once, then ping the validated address so the ping
@@ -438,6 +443,7 @@ func observePingMonitoring(ctx context.Context, monitoring monitor.Monitoring, p
 	addresses, err := resolvePingHost(ctx, host, policy)
 	if err != nil {
 		observation.TransportError = stringPointer("target_rejected")
+		observation.VitalValues = &monitor.VitalValues{ConnectionSucceeded: boolPointer(false), FailureReason: stringPointer("target_rejected")}
 		return monitor.StatusDown, nil, observation
 	}
 	address := addresses[0].Unmap().String()
@@ -454,6 +460,7 @@ func observePingMonitoring(ctx context.Context, monitoring monitor.Monitoring, p
 	responseTime := parsePingLatency(output)
 	if err != nil {
 		observation.TransportError = stringPointer("ping_failed")
+		observation.VitalValues = &monitor.VitalValues{ConnectionSucceeded: boolPointer(false), FailureReason: stringPointer("ping_failed")}
 		return monitor.StatusDown, nil, observation
 	}
 
@@ -462,6 +469,7 @@ func observePingMonitoring(ctx context.Context, monitoring monitor.Monitoring, p
 		responseTime = &elapsed
 	}
 	observation.Connected = boolPointer(true)
+	observation.VitalValues = &monitor.VitalValues{ConnectionSucceeded: boolPointer(true)}
 	observation.ResponseTime = responseTime
 	return monitor.StatusUp, responseTime, observation
 }
@@ -519,12 +527,14 @@ func observePortMonitoring(ctx context.Context, monitoring monitor.Monitoring, p
 	}
 	if monitoring.Port <= 0 {
 		observation.TransportError = stringPointer("invalid_port")
+		observation.VitalValues = &monitor.VitalValues{ConnectionSucceeded: boolPointer(false), FailureReason: stringPointer("invalid_port")}
 		return monitor.StatusDown, nil, observation
 	}
 
 	address, err := target.TCPAddress(monitoring.Target, monitoring.Port)
 	if err != nil {
 		observation.TransportError = stringPointer("invalid_target")
+		observation.VitalValues = &monitor.VitalValues{ConnectionSucceeded: boolPointer(false), FailureReason: stringPointer("invalid_target")}
 		return monitor.StatusDown, nil, observation
 	}
 
@@ -533,12 +543,14 @@ func observePortMonitoring(ctx context.Context, monitoring monitor.Monitoring, p
 	conn, err := target.SafeDialContext(policy)(dialCtx, "tcp", address)
 	if err != nil {
 		observation.TransportError = stringPointer("connection_failed")
+		observation.VitalValues = &monitor.VitalValues{ConnectionSucceeded: boolPointer(false), FailureReason: stringPointer("connection_failed")}
 		return monitor.StatusDown, nil, observation
 	}
 	_ = conn.Close()
 
 	responseTime := roundMilliseconds(time.Since(start))
 	observation.Connected = boolPointer(true)
+	observation.VitalValues = &monitor.VitalValues{ConnectionSucceeded: boolPointer(true)}
 	observation.ResponseTime = &responseTime
 	return monitor.StatusUp, &responseTime, observation
 }

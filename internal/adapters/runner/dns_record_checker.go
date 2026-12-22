@@ -61,6 +61,7 @@ func (c *DNSRecordChecker) Observe(ctx context.Context, monitoring monitor.Monit
 	}
 	failed := func(reason string) (monitor.Status, *float64, monitor.RawObservation) {
 		observation.TransportError = stringPointer(reason)
+		observation.VitalValues = nil
 		return monitor.StatusDown, nil, observation
 	}
 
@@ -95,6 +96,7 @@ func (c *DNSRecordChecker) Observe(ctx context.Context, monitoring monitor.Monit
 		return failed("invalid_observed_values")
 	}
 	observation.DNSObservedValues = actual
+	observation.VitalValues = &monitor.VitalValues{ObservedValues: limitDNSValues(actual)}
 	matched := slices.Equal(actual, expected)
 	observation.DNSMatched = boolPointer(matched)
 
@@ -104,6 +106,21 @@ func (c *DNSRecordChecker) Observe(ctx context.Context, monitoring monitor.Monit
 
 	c.logf("DNS mismatch for %s %s\nexpected: %q\nactual: %q", target, recordType, expected, actual)
 	return monitor.StatusDown, responseTime(), observation
+}
+
+// maxVitalValueBytes mirrors Core's 1024-character limit per observed value;
+// bytes are the stricter bound, so truncation never exceeds it.
+const maxVitalValueBytes = 1024
+
+func limitDNSValues(values []string) []string {
+	limited := make([]string, len(values))
+	for i, value := range values {
+		if len(value) > maxVitalValueBytes {
+			value = strings.ToValidUTF8(value[:maxVitalValueBytes], "")
+		}
+		limited[i] = value
+	}
+	return limited
 }
 
 func (c *DNSRecordChecker) logf(format string, args ...any) {

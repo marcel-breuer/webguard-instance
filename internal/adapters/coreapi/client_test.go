@@ -783,6 +783,49 @@ func TestPostMonitoringResponsePayloadIncludesRawObservation(t *testing.T) {
 	}
 }
 
+func TestPostMonitoringResponsePayloadIncludesVitalValuesAndLegacyFields(t *testing.T) {
+	t.Parallel()
+
+	var body map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Fatalf("failed to decode payload: %v", err)
+		}
+		writer.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	interval, responseTime, statusCode := 60, 12.5, http.StatusOK
+	transportSucceeded := true
+	client := NewClient(server.URL, "secret-key", "de-1")
+	err := client.PostMonitoringResponse(context.Background(), monitor.MonitoringResponsePayload{
+		MonitoringID: "42", Status: monitor.StatusUp, ResponseTime: &responseTime,
+		HTTPStatusCode: &statusCode, CheckIntervalSeconds: &interval,
+		VitalValues: &monitor.VitalValues{TransportSucceeded: &transportSucceeded},
+	})
+	if err != nil {
+		t.Fatalf("PostMonitoringResponse failed: %v", err)
+	}
+	if body["status"] != string(monitor.StatusUp) || body["response_time"] != responseTime || body["http_status_code"] != float64(statusCode) || body["check_interval_seconds"] != float64(interval) {
+		t.Fatalf("legacy fields missing or changed: %#v", body)
+	}
+	vitalValues, ok := body["vital_values"].(map[string]any)
+	if !ok || vitalValues["transport_succeeded"] != true || len(vitalValues) != 1 {
+		t.Fatalf("unexpected vital_values shape: %#v", body["vital_values"])
+	}
+	if _, exists := body["observation"]; exists {
+		t.Fatalf("unexpected observation in payload: %#v", body["observation"])
+	}
+
+	body = nil
+	if err := client.PostMonitoringResponse(context.Background(), monitor.MonitoringResponsePayload{MonitoringID: "42", Status: monitor.StatusUnknown}); err != nil {
+		t.Fatalf("PostMonitoringResponse failed: %v", err)
+	}
+	if _, exists := body["vital_values"]; exists {
+		t.Fatalf("expected vital_values omission when empty: %#v", body)
+	}
+}
+
 func TestPostSSLResultPayloadShape(t *testing.T) {
 	t.Parallel()
 
