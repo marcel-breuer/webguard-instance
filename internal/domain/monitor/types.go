@@ -194,6 +194,7 @@ func (m *Monitoring) UnmarshalJSON(data []byte) error {
 type MonitoringResponsePayload struct {
 	MonitoringID         string          `json:"monitoring_id"`
 	IdempotencyKey       string          `json:"-"`
+	ReportedAt           *time.Time      `json:"reported_at,omitempty"`
 	Status               Status          `json:"status"`
 	ResponseTime         *float64        `json:"response_time"`
 	HTTPStatusCode       *int            `json:"http_status_code"`
@@ -222,6 +223,7 @@ type RawObservation struct {
 type SSLResultPayload struct {
 	MonitoringID   string     `json:"monitoring_id"`
 	IdempotencyKey string     `json:"-"`
+	ReportedAt     *time.Time `json:"reported_at,omitempty"`
 	IsValid        bool       `json:"is_valid"`
 	ExpiresAt      *time.Time `json:"expires_at"`
 	Issuer         *string    `json:"issuer"`
@@ -231,6 +233,7 @@ type SSLResultPayload struct {
 type DomainResultPayload struct {
 	MonitoringID   string     `json:"monitoring_id"`
 	IdempotencyKey string     `json:"-"`
+	ReportedAt     *time.Time `json:"reported_at,omitempty"`
 	IsValid        bool       `json:"is_valid"`
 	ExpiresAt      *time.Time `json:"expires_at"`
 	Registrar      *string    `json:"registrar"`

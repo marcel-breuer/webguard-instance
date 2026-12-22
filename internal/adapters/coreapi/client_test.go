@@ -155,6 +155,7 @@ func TestCallbackResultsSendIdempotencyKeyWithoutChangingPayloadShape(t *testing
 		if _, ok := body["idempotency_key"]; ok {
 			t.Fatalf("idempotency key must remain a header, got payload %#v", body)
 		}
+		assertRecentReportedAt(t, body)
 		writer.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
@@ -180,6 +181,68 @@ func TestCallbackResultsSendIdempotencyKeyWithoutChangingPayloadShape(t *testing
 		if keys[path] != idempotencyKey {
 			t.Fatalf("expected idempotency key %q on %s, got %q", idempotencyKey, path, keys[path])
 		}
+	}
+}
+
+func TestCallbackResultRetriesRefreshReportedAtWithSameIdempotencyKey(t *testing.T) {
+	t.Parallel()
+
+	const idempotencyKey = "39d4e4b3-2b2e-446c-9f79-58f6c7e35099"
+	keys := make([]string, 0, 2)
+	reportedAt := make([]time.Time, 0, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		keys = append(keys, request.Header.Get("Idempotency-Key"))
+		var body map[string]any
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Fatalf("decode callback payload: %v", err)
+		}
+		assertRecentReportedAt(t, body)
+		value, ok := body["reported_at"].(string)
+		if !ok {
+			t.Fatalf("reported_at must be a string, got %#v", body["reported_at"])
+		}
+		parsed, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatalf("parse reported_at %q: %v", value, err)
+		}
+		reportedAt = append(reportedAt, parsed)
+		if len(keys) == 1 {
+			writer.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		writer.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "secret-key", "de-1")
+	if err := client.PostMonitoringResponse(context.Background(), monitor.MonitoringResponsePayload{
+		MonitoringID: "response-1", IdempotencyKey: idempotencyKey, Status: monitor.StatusUp,
+	}); err != nil {
+		t.Fatalf("PostMonitoringResponse failed: %v", err)
+	}
+	if len(keys) != 2 || keys[0] != idempotencyKey || keys[1] != idempotencyKey {
+		t.Fatalf("expected two attempts with same idempotency key, got %v", keys)
+	}
+	if len(reportedAt) != 2 || reportedAt[1].Before(reportedAt[0]) {
+		t.Fatalf("retry reported_at must be non-earlier: %v", reportedAt)
+	}
+}
+
+func assertRecentReportedAt(t *testing.T, body map[string]any) {
+	t.Helper()
+	value, ok := body["reported_at"].(string)
+	if !ok {
+		t.Fatalf("reported_at must be present as a string, got %#v", body["reported_at"])
+	}
+	parsed, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		t.Fatalf("reported_at must be RFC3339, got %q: %v", value, err)
+	}
+	if parsed.Location() != time.UTC || !strings.HasSuffix(value, "Z") {
+		t.Fatalf("reported_at must be UTC, got %q", value)
+	}
+	if age := time.Since(parsed); age < 0 || age > time.Minute {
+		t.Fatalf("reported_at must be recent, got %q (age %s)", value, age)
 	}
 }
 
