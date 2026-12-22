@@ -356,7 +356,9 @@ func (c *Client) postCallbackJSON(ctx context.Context, path, operation, idempote
 	}
 
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		request, err := c.newRequest(ctx, http.MethodPost, c.instanceAPIEndpoint(path), nil, payload)
+		reportedAt := time.Now().UTC()
+		requestPayload := callbackPayloadWithReportedAt(payload, reportedAt)
+		request, err := c.newRequest(ctx, http.MethodPost, c.instanceAPIEndpoint(path), nil, requestPayload)
 		if err != nil {
 			return err
 		}
@@ -379,6 +381,22 @@ func (c *Client) postCallbackJSON(ctx context.Context, path, operation, idempote
 	}
 
 	return nil
+}
+
+func callbackPayloadWithReportedAt(payload any, reportedAt time.Time) any {
+	switch payload := payload.(type) {
+	case monitor.MonitoringResponsePayload:
+		payload.ReportedAt = &reportedAt
+		return payload
+	case monitor.SSLResultPayload:
+		payload.ReportedAt = &reportedAt
+		return payload
+	case monitor.DomainResultPayload:
+		payload.ReportedAt = &reportedAt
+		return payload
+	default:
+		return payload
+	}
 }
 
 func isRetryableCallbackError(err error) bool {
