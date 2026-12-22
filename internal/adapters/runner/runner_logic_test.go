@@ -1060,6 +1060,11 @@ func TestRunDomainExpirationPostsUpResponseAndMetadata(t *testing.T) {
 		t.Fatalf("expected nil http status code")
 	}
 
+	observation := postedResponses[0].Observation
+	if observation == nil || observation.ObservedAt.IsZero() || observation.Type != monitor.TypeDomainExpiration {
+		t.Fatalf("expected domain response observation with observed_at, got %#v", observation)
+	}
+
 	postedDomains := client.snapshotPostedDomains()
 	if len(postedDomains) != 1 {
 		t.Fatalf("expected one domain result, got %d", len(postedDomains))
