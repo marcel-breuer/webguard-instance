@@ -1,4 +1,5 @@
-FROM golang:1.27.5-alpine AS base
+# Go cross-compiles, so build on the native platform instead of under QEMU.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS base
 WORKDIR /app
 RUN apk add --no-cache ca-certificates tzdata git iputils
 COPY go.mod go.sum ./
