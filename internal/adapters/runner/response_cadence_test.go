@@ -31,10 +31,10 @@ func TestResponseDueUsesLastResponseAndSelectedInterval(t *testing.T) {
 		}
 		intervalDuration := time.Duration(interval) * time.Second
 
-		if responseDue(monitoring, lastResponseAt.Add(intervalDuration-time.Nanosecond)) {
+		if responseDue(monitoring, lastResponseAt.Add(intervalDuration-responseCadenceSlack-time.Nanosecond)) {
 			t.Errorf("interval %d seconds became due before the full selected interval", interval)
 		}
-		if !responseDue(monitoring, lastResponseAt.Add(intervalDuration)) {
+		if !responseDue(monitoring, lastResponseAt.Add(intervalDuration-responseCadenceSlack)) {
 			t.Errorf("interval %d seconds was not due at the selected interval", interval)
 		}
 	}
@@ -56,7 +56,7 @@ func TestResponseCadencePreventsDuplicateStartsPerLocation(t *testing.T) {
 	if !cadence.tryStart(monitoring, "us-1", now) {
 		t.Fatal("expected a location with no prior response to start independently")
 	}
-	if cadence.tryStart(monitoring, "de-1", now.Add(15*time.Minute-time.Nanosecond)) {
+	if cadence.tryStart(monitoring, "de-1", now.Add(15*time.Minute-responseCadenceSlack-time.Nanosecond)) {
 		t.Fatal("expected response check before the selected interval to be rejected")
 	}
 	if !cadence.tryStart(monitoring, "de-1", now.Add(15*time.Minute)) {
@@ -104,5 +104,28 @@ func TestResponseCheckIntervalKeepsLegacyFiveMinuteDefault(t *testing.T) {
 		if got := responseCheckInterval(monitor.Monitoring{CheckIntervalSeconds: intervalSeconds}); got != 5*time.Minute {
 			t.Errorf("expected legacy 5-minute interval for %d seconds, got %s", intervalSeconds, got)
 		}
+	}
+}
+
+// Ticks are a minute apart, but the list fetch before each dispatch takes a
+// slightly different time, so "now" is often a few milliseconds short.
+func TestOneMinuteMonitoringRunsOnEveryTickDespiteFetchJitter(t *testing.T) {
+	t.Parallel()
+
+	tick := time.Date(2026, 8, 20, 12, 0, 0, 0, time.UTC)
+	cadence := newResponseCadence()
+	monitoring := monitor.Monitoring{ID: "website", CheckIntervalSeconds: 60}
+	checks := 0
+	for i := range 60 {
+		jitter := time.Duration((i*37)%101) * time.Millisecond
+		now := tick.Add(time.Duration(i)*time.Minute + 2400*time.Millisecond + jitter)
+		if cadence.tryStart(monitoring, "de-1", now) {
+			checks++
+			last := now.Truncate(time.Second)
+			monitoring.LastResponseAt = &last
+		}
+	}
+	if checks != 60 {
+		t.Fatalf("expected a check on each of 60 ticks, got %d", checks)
 	}
 }

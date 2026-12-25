@@ -14,6 +14,10 @@ const (
 	// interval so a monitoring whose interval changed is not restarted early,
 	// while entries of deleted monitorings are eventually dropped.
 	responseCadenceRetention = 2
+	// responseCadenceSlack absorbs the varying delay between a minute tick and
+	// the dispatch, and the whole seconds Core stores. Without it a check that
+	// is a few milliseconds early waits for the next tick.
+	responseCadenceSlack = 30 * time.Second
 )
 
 type responseCadence struct {
@@ -40,7 +44,7 @@ func (c *responseCadence) tryStart(monitoring monitor.Monitoring, location strin
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if previousStart, ok := c.starts[key]; ok && now.Sub(previousStart.at) < interval {
+	if previousStart, ok := c.starts[key]; ok && now.Sub(previousStart.at) < interval-responseCadenceSlack {
 		return false
 	}
 
@@ -66,7 +70,7 @@ func responseDue(monitoring monitor.Monitoring, now time.Time) bool {
 		return true
 	}
 
-	return !now.Before(monitoring.LastResponseAt.Add(responseCheckInterval(monitoring)))
+	return !now.Before(monitoring.LastResponseAt.Add(responseCheckInterval(monitoring) - responseCadenceSlack))
 }
 
 func responseCheckInterval(monitoring monitor.Monitoring) time.Duration {
