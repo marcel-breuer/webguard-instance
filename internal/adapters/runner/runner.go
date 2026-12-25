@@ -205,6 +205,11 @@ func (r *MonitoringService) dispatchPhase(ctx context.Context, dispatch phaseDis
 	var workers sync.WaitGroup
 
 	workerCount := r.workerLimit()
+	// SSL and domain checks share the run's execution budget with response
+	// checks. Leaving them a third of it keeps a slow sweep from delaying those.
+	if dispatch.phase != PhaseResponse {
+		workerCount = max(1, workerCount/3)
+	}
 	for i := 0; i < workerCount; i++ {
 		workers.Add(1)
 		go func() {
