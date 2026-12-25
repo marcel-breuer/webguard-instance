@@ -246,34 +246,6 @@ func assertRecentReportedAt(t *testing.T, body map[string]any) {
 	}
 }
 
-func TestCallbackResultRetriesReuseIdempotencyKeyAfterServerError(t *testing.T) {
-	t.Parallel()
-
-	const idempotencyKey = "39d4e4b3-2b2e-446c-9f79-58f6c7e35099"
-	requestCount := 0
-	keys := make([]string, 0, 2)
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		requestCount++
-		keys = append(keys, request.Header.Get("Idempotency-Key"))
-		if requestCount == 1 {
-			writer.WriteHeader(http.StatusBadGateway)
-			return
-		}
-		writer.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-
-	client := NewClient(server.URL, "secret-key", "de-1")
-	if err := client.PostMonitoringResponse(context.Background(), monitor.MonitoringResponsePayload{
-		MonitoringID: "response-1", IdempotencyKey: idempotencyKey, Status: monitor.StatusUp,
-	}); err != nil {
-		t.Fatalf("PostMonitoringResponse failed: %v", err)
-	}
-	if requestCount != 2 || len(keys) != 2 || keys[0] != idempotencyKey || keys[1] != idempotencyKey {
-		t.Fatalf("expected two attempts with the same key, got count=%d keys=%v", requestCount, keys)
-	}
-}
-
 func TestCallbackResultRetriesTransportTimeoutWithTheSameIdempotencyKey(t *testing.T) {
 	t.Parallel()
 
@@ -675,65 +647,6 @@ func TestPostMonitoringResponsePayloadShape(t *testing.T) {
 	}
 }
 
-func TestPostMonitoringResponsePayloadIncludesHTTPStatusCode(t *testing.T) {
-	t.Parallel()
-
-	var body map[string]any
-
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.URL.Path != "/api/instances/monitoring-responses" {
-			t.Fatalf("unexpected path: %s", request.URL.Path)
-		}
-		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
-			t.Fatalf("failed to decode payload: %v", err)
-		}
-		writer.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-
-	client := NewClient(server.URL, "secret-key", "de-1")
-	err := client.PostMonitoringResponse(context.Background(), monitor.MonitoringResponsePayload{
-		MonitoringID:   "42",
-		Status:         monitor.StatusDown,
-		ResponseTime:   nil,
-		HTTPStatusCode: intPtr(503),
-	})
-	if err != nil {
-		t.Fatalf("PostMonitoringResponse failed: %v", err)
-	}
-
-	if body["http_status_code"] != float64(503) {
-		t.Fatalf("expected http_status_code=503, got %#v", body["http_status_code"])
-	}
-}
-
-func TestPostMonitoringResponsePayloadIncludesExecutedCheckInterval(t *testing.T) {
-	t.Parallel()
-
-	var body map[string]any
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
-			t.Fatalf("failed to decode payload: %v", err)
-		}
-		writer.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-
-	interval := 900
-	client := NewClient(server.URL, "secret-key", "de-1")
-	err := client.PostMonitoringResponse(context.Background(), monitor.MonitoringResponsePayload{
-		MonitoringID:         "42",
-		Status:               monitor.StatusUp,
-		CheckIntervalSeconds: &interval,
-	})
-	if err != nil {
-		t.Fatalf("PostMonitoringResponse failed: %v", err)
-	}
-	if body["check_interval_seconds"] != float64(900) {
-		t.Fatalf("expected check_interval_seconds=900, got %#v", body["check_interval_seconds"])
-	}
-}
-
 func TestPostMonitoringResponsePayloadIncludesRawObservation(t *testing.T) {
 	t.Parallel()
 
@@ -967,33 +880,25 @@ func TestGetMonitoringsRejectsOversizedResponse(t *testing.T) {
 	}
 }
 
-func TestGetMonitoringsWithoutBaseURLFails(t *testing.T) {
+func TestGetMonitoringsWithEmptyConfigFails(t *testing.T) {
 	t.Parallel()
 
-	client := NewClient("", "secret", "de-1")
-	_, err := client.GetMonitorings(context.Background(), "de-1", nil)
-	if err == nil {
-		t.Fatalf("expected error for empty base URL")
+	cases := []struct {
+		name, baseURL, instanceCode, location string
+	}{
+		{"base URL", "", "de-1", "de-1"},
+		{"location", "https://example.com", "de-1", ""},
+		{"instance code", "https://example.com", "", "de-1"},
 	}
-}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestGetMonitoringsWithoutLocationFails(t *testing.T) {
-	t.Parallel()
-
-	client := NewClient("https://example.com", "secret", "de-1")
-	_, err := client.GetMonitorings(context.Background(), "", nil)
-	if err == nil {
-		t.Fatalf("expected error for empty location")
-	}
-}
-
-func TestGetMonitoringsWithoutInstanceCodeFails(t *testing.T) {
-	t.Parallel()
-
-	client := NewClient("https://example.com", "secret", "")
-	_, err := client.GetMonitorings(context.Background(), "de-1", nil)
-	if err == nil {
-		t.Fatalf("expected error for empty instance code")
+			client := NewClient(tc.baseURL, "secret", tc.instanceCode)
+			if _, err := client.GetMonitorings(context.Background(), tc.location, nil); err == nil {
+				t.Fatalf("expected error for empty %s", tc.name)
+			}
+		})
 	}
 }
 

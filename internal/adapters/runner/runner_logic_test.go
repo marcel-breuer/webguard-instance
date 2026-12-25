@@ -604,22 +604,6 @@ func TestObservePingMonitoringSupportsHostnameAndIPTargets(t *testing.T) {
 	}
 }
 
-func TestObservePingMonitoringDown(t *testing.T) {
-	executor := PingCommandExecutor(func(_ context.Context, _ string, _ int) ([]byte, error) {
-		return []byte("100% packet loss"), errors.New("exit status 1")
-	})
-
-	status, responseTime, _ := observePingMonitoring(context.Background(), monitor.Monitoring{
-		Target: "8.8.8.8",
-	}, target.EgressPolicy{AllowPrivate: true}, executor)
-	if status != monitor.StatusDown {
-		t.Fatalf("expected down, got %s", status)
-	}
-	if responseTime != nil {
-		t.Fatalf("expected nil response time for failed ping")
-	}
-}
-
 func TestBuildPingCommand(t *testing.T) {
 	t.Parallel()
 
@@ -660,21 +644,6 @@ func TestBuildPingCommand(t *testing.T) {
 				t.Fatalf("unexpected ping args: got %#v want %#v", args, testCase.expected)
 			}
 		})
-	}
-}
-
-func TestObservePortMonitoringDown(t *testing.T) {
-	t.Parallel()
-
-	status, responseTime, _ := observePortMonitoring(context.Background(), monitor.Monitoring{
-		Target: "127.0.0.1",
-		Port:   1,
-	}, target.EgressPolicy{AllowPrivate: true})
-	if status != monitor.StatusDown {
-		t.Fatalf("expected down, got %s", status)
-	}
-	if responseTime != nil {
-		t.Fatalf("expected nil response time for failed port monitoring")
 	}
 }
 

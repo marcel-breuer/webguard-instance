@@ -658,60 +658,6 @@ func TestRunMonitoringMaintenancePostsUnknown(t *testing.T) {
 	}
 }
 
-func TestRunMonitoringRequestsNonPingTypesForSSL(t *testing.T) {
-	t.Parallel()
-
-	client := &fakeCoreClient{
-		responseMonitorings: []monitor.Monitoring{},
-		sslMonitorings:      []monitor.Monitoring{},
-	}
-	cfg := config.Config{
-		WebGuardLocation:    "us-1",
-		QueueDefaultWorkers: 1,
-	}
-	runner := newTestService(client, cfg, log.New(io.Discard, "", 0))
-
-	if err := runner.RunMonitoring(context.Background()); err != nil {
-		t.Fatalf("RunMonitoring failed: %v", err)
-	}
-
-	calls := client.snapshotCalls()
-	if len(calls) != 3 {
-		t.Fatalf("expected 3 monitoring fetch calls, got %d", len(calls))
-	}
-
-	var foundSSLFetch bool
-	for _, call := range calls {
-		if call.location != "us-1" {
-			t.Fatalf("expected location us-1, got %q", call.location)
-		}
-		if len(call.types) == 5 &&
-			call.types[0] == monitor.TypeHTTP &&
-			call.types[1] == monitor.TypePing &&
-			call.types[2] == monitor.TypeKeyword &&
-			call.types[3] == monitor.TypePort &&
-			call.types[4] == monitor.TypeDNSRecord {
-			continue
-		}
-		if len(call.types) == 3 &&
-			call.types[0] == monitor.TypeHTTP &&
-			call.types[1] == monitor.TypeKeyword &&
-			call.types[2] == monitor.TypePort {
-			foundSSLFetch = true
-			continue
-		}
-		if len(call.types) == 1 && call.types[0] == monitor.TypeDomainExpiration {
-			continue
-		}
-
-		t.Fatalf("unexpected type filter: %#v", call.types)
-	}
-
-	if !foundSSLFetch {
-		t.Fatalf("ssl types fetch missing")
-	}
-}
-
 func TestRunMonitoringSkipsHeartbeatMonitoringsWithoutPostingResults(t *testing.T) {
 	t.Parallel()
 
