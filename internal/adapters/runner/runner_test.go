@@ -44,6 +44,7 @@ type fakeCoreClient struct {
 	claimRequests   []monitor.ClaimMonitoringJobsRequest
 	completedJobs   []completedJob
 	releasedJobs    []releasedJob
+	sslPostErr      error
 	extend          func(context.Context, string, monitor.ExtendMonitoringJobRequest) (monitor.ExtendMonitoringJobResponse, error)
 }
 
@@ -86,8 +87,9 @@ func (f *fakeCoreClient) PostMonitoringResponse(_ context.Context, payload monit
 func (f *fakeCoreClient) PostSSLResult(_ context.Context, payload monitor.SSLResultPayload) error {
 	f.mu.Lock()
 	f.postedSSL = append(f.postedSSL, payload)
+	err := f.sslPostErr
 	f.mu.Unlock()
-	return nil
+	return err
 }
 
 func (f *fakeCoreClient) PostDomainResult(_ context.Context, payload monitor.DomainResultPayload) error {

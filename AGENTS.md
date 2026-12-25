@@ -69,7 +69,7 @@ Final output SHOULD normally contain only what changed, which files changed, whi
   - `internal/adapters/scheduler`: scheduling on every minute boundary.
   - `internal/adapters/health`: health, readiness, and metrics endpoints.
   - `internal/adapters/target`: target normalization helpers.
-- Scheduling: a run starts every minute. Response checks honor each monitoring's check interval; SSL and domain-expiration phases still run at most every five minutes.
+- Scheduling: a run starts every minute. Response checks honor each monitoring's check interval; domain-expiration phases still run at most every five minutes. The SSL phase does too, but skips healthy certificates for six hours; invalid, soon expiring (30 days), new, changed or failing ones stay on the short cadence.
 - Runtime model: Docker-first Go service built from `Dockerfile`, composed by `compose.yml` and `docker-compose.override.yml`.
 - CI (`.github/workflows/ci.yml`) runs tests, race-detector tests, binary build, and a production Docker image build. Formatting, vet, and `govulncheck` are not in CI; run them locally.
 - Release image publishing and tag changelog generation are defined in `.github/workflows/docker-image.yml`.

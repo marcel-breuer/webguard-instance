@@ -212,7 +212,7 @@ func TestDispatchSummaryLogsKeepPhaseSpecificFields(t *testing.T) {
 
 	for _, want := range []string{
 		"Response monitoring dispatch done. total=1 dispatched=0 skipped_cadence=0 skipped_maintenance=1 skipped_unsupported=0",
-		"SSL monitoring dispatch done. total=1 dispatched=0 skipped_maintenance=1 skipped_unsupported=0",
+		"SSL monitoring dispatch done. total=1 dispatched=0 skipped_fresh=0 skipped_maintenance=1 skipped_unsupported=0",
 		"Domain expiration monitoring dispatch done. total=1 dispatched=0 skipped_maintenance=1 skipped_unsupported=0",
 	} {
 		if !strings.Contains(logs.String(), want) {
