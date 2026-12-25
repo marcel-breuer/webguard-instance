@@ -57,12 +57,16 @@ func (e *HTTPStatusError) Error() string {
 }
 
 func NewClient(baseURL, apiKey, instanceCode string) *Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// The default of 2 makes more workers than that reconnect for every post.
+	transport.MaxIdleConnsPerHost = 64
 	return &Client{
 		baseURL:         strings.TrimRight(baseURL, "/"),
 		apiKey:          strings.TrimSpace(apiKey),
 		instanceCode:    strings.TrimSpace(instanceCode),
 		instanceAPIPath: DefaultInstanceAPIBasePath,
 		httpClient: &http.Client{
+			Transport:     transport,
 			Timeout:       30 * time.Second,
 			CheckRedirect: rejectCrossOriginRedirect,
 		},
