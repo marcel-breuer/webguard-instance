@@ -43,15 +43,21 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Test
-        run: go test ./...
-
+      # The race run executes every test the plain run would, so the plain run is dropped.
       - name: Test with race detector
         run: go test -race ./...
 
       - name: Build binary
         run: go build ./cmd/webguard-instance
 
+  # Runs beside the Go checks instead of after them: the image build no longer extends the critical path.
+  image:
+    name: Production image
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
       - name: Build production image
-        if: github.event_name == 'pull_request'
         run: docker build --target production -t webguard-instance:test .

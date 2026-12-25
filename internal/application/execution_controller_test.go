@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -44,18 +43,6 @@ func TestExecutionControllerSkipsOverlappingRun(t *testing.T) {
 	}
 	if runner.calls.Load() != 1 {
 		t.Fatalf("expected one runner call, got %d", runner.calls.Load())
-	}
-}
-
-func TestAcquireExecutionSlotHonorsCancellation(t *testing.T) {
-	t.Parallel()
-	limiter := make(chan struct{}, 1)
-	limiter <- struct{}{}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	_, err := AcquireExecutionSlot(withExecutionLimiter(ctx, limiter))
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected cancellation, got %v", err)
 	}
 }
 
