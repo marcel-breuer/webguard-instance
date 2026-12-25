@@ -19,8 +19,10 @@ import (
 
 const (
 	maxResponseBodyBytes = 4 << 20
-	maxClaimBatchSize    = 256
-	maxAPIKeyFileBytes   = 8 << 10
+	// A monitoring list is about 850 bytes per entry, so this holds some 39,000.
+	maxMonitoringListBytes = 32 << 20
+	maxClaimBatchSize      = 256
+	maxAPIKeyFileBytes     = 8 << 10
 
 	DefaultInstanceAPIBasePath = "/api/instances"
 )
@@ -430,7 +432,11 @@ func (c *Client) doJSON(request *http.Request, out any, operation string) (resul
 	}
 	defer response.Body.Close()
 
-	raw, err := readLimitedBody(response.Body, maxResponseBodyBytes)
+	limit := int64(maxResponseBodyBytes)
+	if operation == "get_monitorings" {
+		limit = maxMonitoringListBytes
+	}
+	raw, err := readLimitedBody(response.Body, limit)
 	if err != nil {
 		return &transportError{err: err}
 	}
