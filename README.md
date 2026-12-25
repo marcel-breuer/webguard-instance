@@ -30,7 +30,7 @@ The current package boundaries and dependency rule are documented in
   - The dispatcher polls Core every minute
   - HTTP and keyword checks run when the selected 1, 5, 10, 15, 30, or 60-minute interval is due, independently per monitoring and location
   - New monitors with no response at a location are due on the next poll; existing monitors default to 15 minutes
-  - SSL and domain-expiration phases retain their five-minute cadence
+  - SSL and domain-expiration phases run on a five-minute cadence; healthy certificates are re-checked every six hours, while invalid, soon expiring (30 days), new, changed or failing ones stay on the short cadence
 
 ## Getting Started
 

@@ -74,6 +74,7 @@ type MonitoringService struct {
 	telemetry       *application.Telemetry
 	now             func() time.Time
 	responseCadence *responseCadence
+	sslCadence      sslCadence
 	phaseScheduleMu sync.Mutex
 	phaseLastRuns   map[ExecutionPhase]time.Time
 }
@@ -187,7 +188,15 @@ func (r *MonitoringService) dispatchPhase(ctx context.Context, dispatch phaseDis
 		return nil
 	}
 
+	switch dispatch.phase {
+	case PhaseSSL:
+		r.sslCadence.sync(monitorings)
+	case PhaseResponse:
+		r.requestSSLChecks(monitorings)
+	}
+
 	dispatched := 0
+	skippedFresh := 0
 	skippedCadence := 0
 	skippedMaintenance := 0
 	skippedUnsupported := 0
@@ -223,6 +232,11 @@ func (r *MonitoringService) dispatchPhase(ctx context.Context, dispatch phaseDis
 			continue
 		}
 
+		if dispatch.phase == PhaseSSL && !r.sslCadence.due(monitoring.ID, r.now()) {
+			skippedFresh++
+			continue
+		}
+
 		if monitoring.MaintenanceActive {
 			skippedMaintenance++
 			// SSL maintenance yields an empty execution, which publishes nothing.
@@ -241,6 +255,9 @@ func (r *MonitoringService) dispatchPhase(ctx context.Context, dispatch phaseDis
 	if dispatch.cadence != nil {
 		summary += fmt.Sprintf(" skipped_cadence=%d", skippedCadence)
 	}
+	if dispatch.phase == PhaseSSL {
+		summary += fmt.Sprintf(" skipped_fresh=%d", skippedFresh)
+	}
 	r.logger.Printf("%s skipped_maintenance=%d skipped_unsupported=%d", summary, skippedMaintenance, skippedUnsupported)
 
 	return nil
@@ -258,7 +275,30 @@ func (r *MonitoringService) runDispatchedMonitoring(ctx context.Context, dispatc
 	if dispatch.logResult != nil {
 		dispatch.logResult(monitoring, execution)
 	}
-	r.publishExecution(ctx, execution)
+	// A target that stopped answering may have a new certificate problem.
+	if execution.Response != nil && execution.Response.Status == monitor.StatusDown {
+		r.sslCadence.expire(monitoring.ID)
+	}
+	if r.publishExecution(ctx, execution) == nil && execution.SSL != nil {
+		r.sslCadence.delivered(*execution.SSL, r.now())
+	}
+}
+
+// requestSSLChecks lets the response list, fetched every minute, bring the next
+// SSL sweep forward for new or changed monitorings and forget reset ones.
+func (r *MonitoringService) requestSSLChecks(monitorings []monitor.Monitoring) {
+	for _, monitoring := range monitorings {
+		if !r.executors.Supports(PhaseSSL, monitoring.Type) {
+			continue
+		}
+		if r.sslCadence.unseen(monitoring) {
+			r.resetAuxiliaryPhase(PhaseSSL)
+		}
+		// Core has no response yet: the monitoring is new or its results were reset.
+		if monitoring.LastResponseAt == nil {
+			r.sslCadence.expire(monitoring.ID)
+		}
+	}
 }
 
 // RunMonitoring runs every phase once and waits for all of them.

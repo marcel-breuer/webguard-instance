@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -243,9 +244,9 @@ func maintenanceExecution(phase ExecutionPhase, monitoringID string) Execution {
 	return responseExecution(monitoringID, monitor.StatusUnknown, nil, nil)
 }
 
-func (r *MonitoringService) publishExecution(ctx context.Context, execution Execution, executionKeys ...string) {
+func (r *MonitoringService) publishExecution(ctx context.Context, execution Execution, executionKeys ...string) error {
 	if execution.Response == nil && execution.SSL == nil && execution.Domain == nil {
-		return
+		return nil
 	}
 
 	idempotencyKey := ""
@@ -257,28 +258,33 @@ func (r *MonitoringService) publishExecution(ctx context.Context, execution Exec
 		idempotencyKey, err = newIdempotencyKey()
 		if err != nil {
 			r.logger.Printf("Failed to generate callback idempotency key: %v", err)
-			return
+			return err
 		}
 	}
 
+	var failures []error
 	if execution.Response != nil {
 		execution.Response.IdempotencyKey = idempotencyKey
 		if err := r.client.PostMonitoringResponse(ctx, *execution.Response); err != nil {
 			r.logger.Printf("Failed to post response result (monitoring_id=%s): %v", execution.Response.MonitoringID, err)
+			failures = append(failures, err)
 		}
 	}
 	if execution.SSL != nil {
 		execution.SSL.IdempotencyKey = idempotencyKey
 		if err := r.client.PostSSLResult(ctx, *execution.SSL); err != nil {
 			r.logger.Printf("Failed to post SSL result (monitoring_id=%s): %v", execution.SSL.MonitoringID, err)
+			failures = append(failures, err)
 		}
 	}
 	if execution.Domain != nil {
 		execution.Domain.IdempotencyKey = idempotencyKey
 		if err := r.client.PostDomainResult(ctx, *execution.Domain); err != nil {
 			r.logger.Printf("Failed to post domain expiration result (monitoring_id=%s): %v", execution.Domain.MonitoringID, err)
+			failures = append(failures, err)
 		}
 	}
+	return errors.Join(failures...)
 }
 
 func (e Execution) String() string {
