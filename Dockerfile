@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /out/webguard-instance ./cmd/webguard-instance
 
 FROM alpine:3.25 AS production
-RUN apk add --no-cache ca-certificates tzdata iputils
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata iputils
 RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
 COPY --from=builder /out/webguard-instance /usr/local/bin/webguard-instance
