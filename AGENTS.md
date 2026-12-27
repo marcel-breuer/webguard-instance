@@ -356,7 +356,7 @@ Stand: 2026-11-15
 
 - `.github/workflows/ci.yml` (Go Checks): Go-Unit-Tests (`go test ./...`), Race-Detector-Tests (`go test -race ./...`), Binary-Build (`go build ./cmd/webguard-instance`) und Production-Image-Build bei Pull Requests (`docker build --target production`). Läuft nur bei Änderungen an Go-, Docker- oder Modul-Dateien.
 - `.github/workflows/docker-image.yml` (Docker Image): Veröffentlicht das Production-Image nach GHCR (Branch, Tag, SHA, `latest` auf Default-Branch). Bei Tags `v*` zusätzlich Release-Job: Changelog-Erzeugung, CHANGELOG.md-Update und GitHub-Release.
-- `.github/workflows/dependabot-auto-merge.yml`: Aktiviert Auto-Merge für Dependabot-Patch- und Minor-Updates, wenn alle Pull-Request-Checks erfolgreich abgeschlossen sind. Major-Updates werden nicht automatisch zum Merge freigegeben.
+- `.github/workflows/dependabot-auto-merge.yml`: Aktiviert Auto-Merge für alle Dependabot-Updates, einschließlich Major-Updates, wenn alle Pull-Request-Checks erfolgreich abgeschlossen sind.
 
 ### Entfernte Workflows und Jobs
 
