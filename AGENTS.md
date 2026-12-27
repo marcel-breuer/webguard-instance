@@ -350,20 +350,10 @@ A task is complete only when:
 
 ## CI/CD Pipeline
 
-Stand: 2026-11-15
+- `.github/workflows/ci.yml` (Go Checks): runs `go test ./...`, `go test -race ./...`, and `go build ./cmd/webguard-instance`, and builds the production image on pull requests (`docker build --target production`). It runs only when Go, Docker, or module files change.
+- `.github/workflows/docker-image.yml` (Docker Image): publishes the production image to GHCR with branch, tag, and SHA tags, and `latest` on the default branch. For `v*` tags it also generates the changelog, updates `CHANGELOG.md`, and creates the GitHub release.
+- `.github/workflows/dependabot-auto-merge.yml`: enables auto-merge for all Dependabot updates, including major versions, once every pull request check has passed.
 
-### Behaltene Workflows
+CI does not run `gofmt`, `go vet`, or `govulncheck`. Run them locally.
 
-- `.github/workflows/ci.yml` (Go Checks): Go-Unit-Tests (`go test ./...`), Race-Detector-Tests (`go test -race ./...`), Binary-Build (`go build ./cmd/webguard-instance`) und Production-Image-Build bei Pull Requests (`docker build --target production`). Läuft nur bei Änderungen an Go-, Docker- oder Modul-Dateien.
-- `.github/workflows/docker-image.yml` (Docker Image): Veröffentlicht das Production-Image nach GHCR (Branch, Tag, SHA, `latest` auf Default-Branch). Bei Tags `v*` zusätzlich Release-Job: Changelog-Erzeugung, CHANGELOG.md-Update und GitHub-Release.
-- `.github/workflows/dependabot-auto-merge.yml`: Aktiviert Auto-Merge für alle Dependabot-Updates, einschließlich Major-Updates, wenn alle Pull-Request-Checks erfolgreich abgeschlossen sind.
-
-### Entfernte Workflows und Jobs
-
-- Schritt "Check formatting" (`gofmt -l .`) in `ci.yml`: reiner Format-Check ohne Tests. Entfernt.
-- Schritt "Vet" (`go vet ./...`) in `ci.yml`: reiner Lint-Check ohne Tests. Entfernt.
-- Schritt "Vulnerability check" (`govulncheck`) in `ci.yml`: Security-Scan ohne Tests. Entfernt.
-
-### Regel
-
-Vor jedem PR lokal alle Pipeline-Schritte ausführen: mindestens `go test ./...`, `go test -race ./...`, `go build ./cmd/webguard-instance` und, falls Docker verfügbar, `docker build --target production -t webguard-instance:test .`. Release- und Publish-Jobs nur syntaktisch prüfen, nicht ausführen.
+Run every pipeline step locally before opening a pull request: at least `go test ./...`, `go test -race ./...`, `go build ./cmd/webguard-instance` and, if Docker is available, `docker build --target production -t webguard-instance:test .`. Check release and publish jobs for syntax only; do not run them.
