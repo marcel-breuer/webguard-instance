@@ -62,3 +62,25 @@ validation contract.
 
 Core can derive `up`, `down`, and `unknown` from these observations while
 evaluating latency independently for reachable HTTP and keyword checks.
+
+## Response assertions
+
+HTTP and keyword monitoring resources may include a nullable
+`response_assertions` array with at most 10 entries. Each entry has
+`source` (`json` or `header`), `path` (up to 255 characters), an operator
+(`equals`, `not_equals`, `contains`, `exists`, `not_exists`, `greater_than`,
+or `less_than`), and a string or null `value` of at most 1024 characters.
+`value` is required except for `exists` and `not_exists`. Missing or empty
+arrays preserve the existing check behavior.
+
+JSON paths use dot notation; numeric path segments index arrays. Scalar
+numbers, booleans, and null compare using their JSON text. Numeric comparison
+operators fail for non-numeric values. `contains` checks a substring for a
+string and element equality for an array. Header names are case-insensitive,
+and repeated values are joined with `, `. A non-JSON response fails every JSON
+assertion, including `not_exists`.
+
+When assertions are configured, `observation.assertions_passed` reports the
+combined result. A failure also includes `observation.failed_assertion`, the
+zero-based index of the first failed entry. Response values are never included
+in the observation or logs.

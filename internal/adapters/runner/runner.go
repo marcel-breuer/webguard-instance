@@ -98,7 +98,6 @@ func NewWithTelemetry(client application.MonitoringGateway, cfg config.Config, l
 		responseCadence: newResponseCadence(),
 		phaseLastRuns:   make(map[ExecutionPhase]time.Time),
 	}
-	service.httpChecker = HTTPCheckFunc(service.performHTTPRequest)
 	service.executors = service.newExecutorRegistry()
 	return service
 }
@@ -423,18 +422,25 @@ func (r *MonitoringService) logFetchError(err error) {
 
 func (r *MonitoringService) observeHTTPMonitoring(ctx context.Context, monitoring monitor.Monitoring) (monitor.Status, *float64, *int, monitor.RawObservation) {
 	observation := monitor.RawObservation{Type: monitoring.Type, ObservedAt: time.Now().UTC()}
-	statusCode, _, duration, err := r.httpCheck(ctx, monitoring)
+	result, err := r.httpCheck(ctx, monitoring)
 	if err != nil {
 		observation.TransportError = stringPointer("http_transport_error")
 		observation.VitalValues = &monitor.VitalValues{TransportSucceeded: boolPointer(false), FailureReason: stringPointer("http_transport_error")}
 		return monitor.StatusDown, nil, nil, observation
 	}
 	observation.VitalValues = &monitor.VitalValues{TransportSucceeded: boolPointer(true)}
-	httpStatusCode := intPointer(statusCode)
-	responseTime := roundMilliseconds(duration)
+	httpStatusCode := intPointer(result.statusCode)
+	responseTime := roundMilliseconds(result.duration)
 	observation.HTTPStatusCode = httpStatusCode
 	observation.ResponseTime = &responseTime
-	if statusCode >= http.StatusOK && statusCode < http.StatusBadRequest {
+	assertionsPassed, failedAssertion := evaluateResponseAssertions(monitoring.ResponseAssertions, result.body, result.headers)
+	if len(monitoring.ResponseAssertions) > 0 {
+		observation.AssertionsPassed = boolPointer(assertionsPassed)
+		if !assertionsPassed {
+			observation.FailedAssertion = intPointer(failedAssertion)
+		}
+	}
+	if result.statusCode >= http.StatusOK && result.statusCode < http.StatusBadRequest && assertionsPassed {
 		return monitor.StatusUp, &responseTime, httpStatusCode, observation
 	}
 	return monitor.StatusDown, nil, httpStatusCode, observation
@@ -442,7 +448,7 @@ func (r *MonitoringService) observeHTTPMonitoring(ctx context.Context, monitorin
 
 func (r *MonitoringService) observeKeywordMonitoring(ctx context.Context, monitoring monitor.Monitoring) (monitor.Status, *float64, *int, monitor.RawObservation) {
 	observation := monitor.RawObservation{Type: monitoring.Type, ObservedAt: time.Now().UTC()}
-	statusCode, body, duration, err := r.httpCheck(ctx, monitoring)
+	result, err := r.httpCheck(ctx, monitoring)
 	if err != nil {
 		observation.TransportError = stringPointer("http_transport_error")
 		observation.KeywordMatched = boolPointer(false)
@@ -450,24 +456,32 @@ func (r *MonitoringService) observeKeywordMonitoring(ctx context.Context, monito
 		return monitor.StatusDown, nil, nil, observation
 	}
 	observation.VitalValues = &monitor.VitalValues{TransportSucceeded: boolPointer(true)}
-	httpStatusCode := intPointer(statusCode)
-	responseTime := roundMilliseconds(duration)
-	matched := strings.Contains(body, monitoring.Keyword)
+	httpStatusCode := intPointer(result.statusCode)
+	responseTime := roundMilliseconds(result.duration)
+	matched := strings.Contains(result.body, monitoring.Keyword)
 	observation.HTTPStatusCode = httpStatusCode
 	observation.ResponseTime = &responseTime
 	observation.KeywordMatched = boolPointer(matched)
-	if matched {
+	assertionsPassed, failedAssertion := evaluateResponseAssertions(monitoring.ResponseAssertions, result.body, result.headers)
+	if len(monitoring.ResponseAssertions) > 0 {
+		observation.AssertionsPassed = boolPointer(assertionsPassed)
+		if !assertionsPassed {
+			observation.FailedAssertion = intPointer(failedAssertion)
+		}
+	}
+	if matched && assertionsPassed {
 		return monitor.StatusUp, &responseTime, httpStatusCode, observation
 	}
 	return monitor.StatusDown, nil, httpStatusCode, observation
 }
 
-func (r *MonitoringService) httpCheck(ctx context.Context, monitoring monitor.Monitoring) (int, string, time.Duration, error) {
+func (r *MonitoringService) httpCheck(ctx context.Context, monitoring monitor.Monitoring) (httpCheckResult, error) {
 	checker := r.httpChecker
-	if checker == nil {
-		checker = HTTPCheckFunc(r.performHTTPRequest)
+	if checker != nil {
+		statusCode, body, duration, err := checker.Check(ctx, monitoring)
+		return httpCheckResult{statusCode: statusCode, body: body, duration: duration}, err
 	}
-	return checker.Check(ctx, monitoring)
+	return r.performHTTPRequestResult(ctx, monitoring)
 }
 
 func (r *MonitoringService) egressPolicy() target.EgressPolicy {
@@ -601,10 +615,15 @@ func observePortMonitoring(ctx context.Context, monitoring monitor.Monitoring, p
 }
 
 func (r *MonitoringService) performHTTPRequest(ctx context.Context, monitoring monitor.Monitoring) (int, string, time.Duration, error) {
+	result, err := r.performHTTPRequestResult(ctx, monitoring)
+	return result.statusCode, result.body, result.duration, err
+}
+
+func (r *MonitoringService) performHTTPRequestResult(ctx context.Context, monitoring monitor.Monitoring) (httpCheckResult, error) {
 	policy := r.egressPolicy()
 	targetURL, err := target.HTTPURL(monitoring.Target, policy)
 	if err != nil {
-		return 0, "", 0, err
+		return httpCheckResult{}, err
 	}
 
 	method := strings.ToLower(strings.TrimSpace(string(monitoring.HTTPMethod)))
@@ -615,10 +634,10 @@ func (r *MonitoringService) performHTTPRequest(ctx context.Context, monitoring m
 	headers := normalizeHeaders(monitoring.HTTPHeaders)
 	body := normalizeBody(monitoring.HTTPBody)
 	if len(body) > fixedHTTPMaxRequestBodyBytes {
-		return 0, "", 0, fmt.Errorf("monitoring request body exceeds %d bytes", fixedHTTPMaxRequestBodyBytes)
+		return httpCheckResult{}, fmt.Errorf("monitoring request body exceeds %d bytes", fixedHTTPMaxRequestBodyBytes)
 	}
 	if len(headers) > fixedHTTPMaxRequestHeaders || headerBytes(headers) > fixedHTTPMaxRequestHeaderBytes {
-		return 0, "", 0, fmt.Errorf("monitoring request headers exceed configured limits")
+		return httpCheckResult{}, fmt.Errorf("monitoring request headers exceed configured limits")
 	}
 	if method == "get" || method == "delete" {
 		body = nil
@@ -664,22 +683,22 @@ variants:
 				firstResponse = &result
 			}
 			if result.statusCode >= http.StatusOK && result.statusCode < http.StatusBadRequest {
-				return result.statusCode, result.body, result.duration, nil
+				return result, nil
 			}
 			break
 		}
 	}
 
 	if err := ctx.Err(); err != nil {
-		return 0, "", 0, err
+		return httpCheckResult{}, err
 	}
 	if firstResponse != nil {
-		return firstResponse.statusCode, firstResponse.body, firstResponse.duration, nil
+		return *firstResponse, nil
 	}
 	if lastErr == nil {
 		lastErr = checkCtx.Err()
 	}
-	return 0, "", 0, lastErr
+	return httpCheckResult{}, lastErr
 }
 
 // newHTTPCheckClient builds a client for a single check. Every dial, including
@@ -727,6 +746,7 @@ func headerBytes(headers map[string]string) int {
 type httpCheckResult struct {
 	statusCode int
 	body       string
+	headers    http.Header
 	duration   time.Duration
 }
 
@@ -760,7 +780,7 @@ func performHTTPCheck(ctx context.Context, client *http.Client, method string, t
 		return httpCheckResult{}, err
 	}
 
-	return httpCheckResult{statusCode: response.StatusCode, body: string(payload), duration: time.Since(start)}, nil
+	return httpCheckResult{statusCode: response.StatusCode, body: string(payload), headers: response.Header.Clone(), duration: time.Since(start)}, nil
 }
 
 func httpTargetVariants(targetURL *url.URL) []*url.URL {

@@ -56,6 +56,28 @@ func TestMonitoringUnmarshalWithStringID(t *testing.T) {
 	}
 }
 
+func TestMonitoringUnmarshalResponseAssertions(t *testing.T) {
+	t.Parallel()
+	var monitoring Monitoring
+	if err := json.Unmarshal([]byte(`{"id":"m1","type":"http","response_assertions":[{"source":"json","path":"data.items.0.ok","operator":"equals","value":"true"},{"source":"header","path":"X-Mode","operator":"exists"}]}`), &monitoring); err != nil {
+		t.Fatalf("unmarshal response assertions: %v", err)
+	}
+	if len(monitoring.ResponseAssertions) != 2 || string(monitoring.ResponseAssertions[0].Value) != `"true"` {
+		t.Fatalf("unexpected response assertions: %#v", monitoring.ResponseAssertions)
+	}
+}
+
+func TestMonitoringUnmarshalKeepsInvalidResponseAssertions(t *testing.T) {
+	t.Parallel()
+	var monitoring Monitoring
+	if err := json.Unmarshal([]byte(`{"id":"m1","type":"http","response_assertions":[{"source":"body","path":"x","operator":"unknown","value":42}]}`), &monitoring); err != nil {
+		t.Fatalf("invalid assertion must not reject monitoring: %v", err)
+	}
+	if len(monitoring.ResponseAssertions) != 1 || monitoring.ResponseAssertions[0].Source != "body" || string(monitoring.ResponseAssertions[0].Value) != "42" {
+		t.Fatalf("unexpected response assertions: %#v", monitoring.ResponseAssertions)
+	}
+}
+
 func TestMonitoringUnmarshalCheckIntervalSeconds(t *testing.T) {
 	t.Parallel()
 
