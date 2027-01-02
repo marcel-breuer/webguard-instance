@@ -160,6 +160,17 @@ func (r *MonitoringService) runDomainExpiration(ctx context.Context) error {
 	})
 }
 
+func (r *MonitoringService) runContent(ctx context.Context) error {
+	return r.runAuxiliaryPhase(ctx, phaseDispatch{
+		phase: PhaseContent, name: "content", title: "Content", unsupportedName: "unsupported content",
+		logResult: func(monitoring monitor.Monitoring, execution Execution) {
+			if execution.Content != nil {
+				r.logger.Printf("Content monitoring result computed (monitoring_id=%s succeeded=%t links_checked=%d broken_links=%d mixed_content=%d)", monitoring.ID, execution.Content.Succeeded, execution.Content.LinksChecked, len(execution.Content.BrokenLinks), len(execution.Content.MixedContent))
+			}
+		},
+	})
+}
+
 func (r *MonitoringService) runAuxiliaryPhase(ctx context.Context, dispatch phaseDispatch) error {
 	if !r.allowAuxiliaryPhase(dispatch.phase) {
 		return nil
@@ -240,6 +251,10 @@ func (r *MonitoringService) dispatchPhase(ctx context.Context, dispatch phaseDis
 			skippedFresh++
 			continue
 		}
+		if dispatch.phase == PhaseContent && (!monitoring.ContentCheckEnabled || !monitoring.ContentCheckDue) {
+			skippedFresh++
+			continue
+		}
 
 		if monitoring.MaintenanceActive {
 			skippedMaintenance++
@@ -312,7 +327,7 @@ func (r *MonitoringService) RunMonitoring(ctx context.Context) error {
 		return r.runClaimedJobs(ctx)
 	}
 
-	return application.NewCoordinator(r.logger, r.responsePhase(), r.sslPhase(), r.domainExpirationPhase()).Run(ctx)
+	return application.NewCoordinator(r.logger, r.responsePhase(), r.sslPhase(), r.domainExpirationPhase(), r.contentPhase()).Run(ctx)
 }
 
 // RunResponse runs the response phase only, or the claimed job batch when job
@@ -335,7 +350,7 @@ func (r *MonitoringService) RunAuxiliary(ctx context.Context) error {
 		return nil
 	}
 
-	return application.NewCoordinator(r.logger, r.sslPhase(), r.domainExpirationPhase()).Run(ctx)
+	return application.NewCoordinator(r.logger, r.sslPhase(), r.domainExpirationPhase(), r.contentPhase()).Run(ctx)
 }
 
 func (r *MonitoringService) responsePhase() monitoringPhase {
@@ -348,6 +363,10 @@ func (r *MonitoringService) sslPhase() monitoringPhase {
 
 func (r *MonitoringService) domainExpirationPhase() monitoringPhase {
 	return monitoringPhase{name: "domain expiration", run: r.runDomainExpiration}
+}
+
+func (r *MonitoringService) contentPhase() monitoringPhase {
+	return monitoringPhase{name: "content", run: r.runContent}
 }
 
 type monitoringPhase struct {

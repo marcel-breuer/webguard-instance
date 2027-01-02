@@ -78,6 +78,16 @@ func TestMonitoringUnmarshalKeepsInvalidResponseAssertions(t *testing.T) {
 	}
 }
 
+func TestMonitoringUnmarshalContentCheckFlags(t *testing.T) {
+	var monitoring Monitoring
+	if err := json.Unmarshal([]byte(`{"id":"m1","type":"http","content_check_enabled":true,"content_check_due":true}`), &monitoring); err != nil {
+		t.Fatal(err)
+	}
+	if !monitoring.ContentCheckEnabled || !monitoring.ContentCheckDue {
+		t.Fatalf("content check flags were not parsed: %#v", monitoring)
+	}
+}
+
 func TestMonitoringUnmarshalCheckIntervalSeconds(t *testing.T) {
 	t.Parallel()
 

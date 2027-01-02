@@ -16,6 +16,7 @@ const (
 	PhaseResponse         ExecutionPhase = "response"
 	PhaseSSL              ExecutionPhase = "ssl"
 	PhaseDomainExpiration ExecutionPhase = "domain_expiration"
+	PhaseContent          ExecutionPhase = "content"
 )
 
 // Execution is the normalized output of one monitoring executor. The result
@@ -24,6 +25,7 @@ type Execution struct {
 	Response *monitor.MonitoringResponsePayload
 	SSL      *monitor.SSLResultPayload
 	Domain   *monitor.DomainResultPayload
+	Content  *monitor.ContentResultPayload
 }
 
 // Executor owns one check concern. New monitor types are introduced by adding
@@ -172,6 +174,15 @@ func (r *MonitoringService) newExecutorRegistry() *executorRegistry {
 			monitoringTypes: []monitor.Type{monitor.TypeDomainExpiration},
 			execute:         r.executeDomainExpiration,
 		},
+		functionExecutor{
+			name:            "content",
+			phase:           PhaseContent,
+			monitoringTypes: []monitor.Type{monitor.TypeHTTP},
+			execute: func(ctx context.Context, m monitor.Monitoring) Execution {
+				payload := r.checkContent(ctx, m)
+				return Execution{Content: &payload}
+			},
+		},
 	)
 }
 
@@ -238,14 +249,14 @@ func responseExecutionWithObservation(monitoringID string, status monitor.Status
 }
 
 func maintenanceExecution(phase ExecutionPhase, monitoringID string) Execution {
-	if phase == PhaseSSL {
+	if phase == PhaseSSL || phase == PhaseContent {
 		return Execution{}
 	}
 	return responseExecution(monitoringID, monitor.StatusUnknown, nil, nil)
 }
 
 func (r *MonitoringService) publishExecution(ctx context.Context, execution Execution, executionKeys ...string) error {
-	if execution.Response == nil && execution.SSL == nil && execution.Domain == nil {
+	if execution.Response == nil && execution.SSL == nil && execution.Domain == nil && execution.Content == nil {
 		return nil
 	}
 
@@ -281,6 +292,13 @@ func (r *MonitoringService) publishExecution(ctx context.Context, execution Exec
 		execution.Domain.IdempotencyKey = idempotencyKey
 		if err := r.client.PostDomainResult(ctx, *execution.Domain); err != nil {
 			r.logger.Printf("Failed to post domain expiration result (monitoring_id=%s): %v", execution.Domain.MonitoringID, err)
+			failures = append(failures, err)
+		}
+	}
+	if execution.Content != nil {
+		execution.Content.IdempotencyKey = idempotencyKey
+		if err := r.client.PostContentResult(ctx, *execution.Content); err != nil {
+			r.logger.Printf("Failed to post content result (monitoring_id=%s): %v", execution.Content.MonitoringID, err)
 			failures = append(failures, err)
 		}
 	}

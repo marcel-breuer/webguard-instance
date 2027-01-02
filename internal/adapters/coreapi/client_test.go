@@ -838,6 +838,32 @@ func TestPostDomainResultPayloadShape(t *testing.T) {
 	}
 }
 
+func TestPostContentResultPayloadShape(t *testing.T) {
+	var got monitor.ContentResultPayload
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/api/instances/content-results" || request.Method != http.MethodPost {
+			t.Errorf("unexpected request %s %s", request.Method, request.URL.Path)
+		}
+		if request.Header.Get("Idempotency-Key") != "key" {
+			t.Errorf("missing idempotency key")
+		}
+		if err := json.NewDecoder(request.Body).Decode(&got); err != nil {
+			t.Error(err)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	client := NewClient(server.URL, "api-key", "instance")
+	status := 404
+	err := client.PostContentResult(context.Background(), monitor.ContentResultPayload{MonitoringID: "m1", IdempotencyKey: "key", CheckedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Succeeded: false, LinksChecked: 1, BrokenLinks: []monitor.BrokenLink{{URL: "https://example.test/x", StatusCode: &status}}, MixedContent: []string{"http://example.test/i.png"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.MonitoringID != "m1" || got.Succeeded || got.LinksChecked != 1 || len(got.BrokenLinks) != 1 || got.BrokenLinks[0].StatusCode == nil || *got.BrokenLinks[0].StatusCode != 404 {
+		t.Fatalf("unexpected payload: %#v", got)
+	}
+}
+
 func TestGetMonitoringsReturnsStatusError(t *testing.T) {
 	t.Parallel()
 

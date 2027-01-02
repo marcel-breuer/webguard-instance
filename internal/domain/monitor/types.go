@@ -70,7 +70,9 @@ type Monitoring struct {
 	HeartbeatGraceMinutes    *int       `json:"heartbeat_grace_minutes"`
 	HeartbeatLastPingAt      *time.Time `json:"heartbeat_last_ping_at"`
 
-	MaintenanceActive bool `json:"maintenance_active"`
+	MaintenanceActive   bool `json:"maintenance_active"`
+	ContentCheckEnabled bool `json:"content_check_enabled"`
+	ContentCheckDue     bool `json:"content_check_due"`
 }
 
 type ResponseAssertion struct {
@@ -114,7 +116,9 @@ func (m *Monitoring) UnmarshalJSON(data []byte) error {
 		HeartbeatGraceMinutes    any `json:"heartbeat_grace_minutes"`
 		HeartbeatLastPingAt      any `json:"heartbeat_last_ping_at"`
 
-		MaintenanceActive any `json:"maintenance_active"`
+		MaintenanceActive   any `json:"maintenance_active"`
+		ContentCheckEnabled any `json:"content_check_enabled"`
+		ContentCheckDue     any `json:"content_check_due"`
 	}
 
 	var raw rawMonitoring
@@ -161,6 +165,14 @@ func (m *Monitoring) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
+	contentCheckEnabled, err := parseBoolFlexible(raw.ContentCheckEnabled, "content_check_enabled")
+	if err != nil {
+		return err
+	}
+	contentCheckDue, err := parseBoolFlexible(raw.ContentCheckDue, "content_check_due")
+	if err != nil {
+		return err
+	}
 
 	*m = Monitoring{
 		ID:   id,
@@ -194,7 +206,9 @@ func (m *Monitoring) UnmarshalJSON(data []byte) error {
 		HeartbeatGraceMinutes:    heartbeatGraceMinutes,
 		HeartbeatLastPingAt:      heartbeatLastPingAt,
 
-		MaintenanceActive: maintenanceActive,
+		MaintenanceActive:   maintenanceActive,
+		ContentCheckEnabled: contentCheckEnabled,
+		ContentCheckDue:     contentCheckDue,
 	}
 
 	return nil
@@ -260,6 +274,21 @@ type DomainResultPayload struct {
 	ExpiresAt      *time.Time `json:"expires_at"`
 	Registrar      *string    `json:"registrar"`
 	CheckedAt      time.Time  `json:"checked_at"`
+}
+
+type ContentResultPayload struct {
+	MonitoringID   string       `json:"monitoring_id"`
+	IdempotencyKey string       `json:"-"`
+	CheckedAt      time.Time    `json:"checked_at"`
+	Succeeded      bool         `json:"succeeded"`
+	LinksChecked   int          `json:"links_checked"`
+	BrokenLinks    []BrokenLink `json:"broken_links"`
+	MixedContent   []string     `json:"mixed_content"`
+}
+
+type BrokenLink struct {
+	URL        string `json:"url"`
+	StatusCode *int   `json:"status_code"`
 }
 
 // ClaimedJob is one unit of monitoring work that Core has leased to this

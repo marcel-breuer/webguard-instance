@@ -65,6 +65,7 @@ Job leases coordinate several workers at one location. They are off by default a
 - HTTP and keyword checks run at the interval selected in WebGuard: 1, 5, 10, 15, 30, or 60 minutes. Each location is timed separately, based on its last result. The default is 15 minutes.
 - A new monitoring runs on the next poll.
 - SSL and domain checks run every five minutes. Healthy certificates are checked again after six hours. Certificates that are new, changed, invalid, failing, or expire within 30 days stay on the five-minute cycle.
+- Enabled HTTP content checks run on the five-minute auxiliary sweep when Core marks `content_check_due`; each check examines the monitored page, checks up to 100 links, and reports mixed content.
 
 With job leases enabled, Core decides which jobs are due.
 
