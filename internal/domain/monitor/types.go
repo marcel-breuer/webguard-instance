@@ -52,9 +52,10 @@ type Monitoring struct {
 	CheckIntervalSeconds int        `json:"check_interval_seconds"`
 	LastResponseAt       *time.Time `json:"last_response_at"`
 
-	HTTPMethod  HTTPMethod `json:"http_method"`
-	HTTPBody    any        `json:"http_body"`
-	HTTPHeaders any        `json:"http_headers"`
+	HTTPMethod         HTTPMethod          `json:"http_method"`
+	HTTPBody           any                 `json:"http_body"`
+	HTTPHeaders        any                 `json:"http_headers"`
+	ResponseAssertions []ResponseAssertion `json:"response_assertions"`
 
 	AuthUsername string `json:"auth_username"`
 	AuthPassword string `json:"auth_password"`
@@ -70,6 +71,13 @@ type Monitoring struct {
 	HeartbeatLastPingAt      *time.Time `json:"heartbeat_last_ping_at"`
 
 	MaintenanceActive bool `json:"maintenance_active"`
+}
+
+type ResponseAssertion struct {
+	Source   string          `json:"source"`
+	Path     string          `json:"path"`
+	Operator string          `json:"operator"`
+	Value    json.RawMessage `json:"value"`
 }
 
 func (m *Monitoring) UnmarshalJSON(data []byte) error {
@@ -88,9 +96,10 @@ func (m *Monitoring) UnmarshalJSON(data []byte) error {
 		CheckIntervalSeconds any `json:"check_interval_seconds"`
 		LastResponseAt       any `json:"last_response_at"`
 
-		HTTPMethod  HTTPMethod `json:"http_method"`
-		HTTPBody    any        `json:"http_body"`
-		HTTPHeaders any        `json:"http_headers"`
+		HTTPMethod         HTTPMethod          `json:"http_method"`
+		HTTPBody           any                 `json:"http_body"`
+		HTTPHeaders        any                 `json:"http_headers"`
+		ResponseAssertions []ResponseAssertion `json:"response_assertions"`
 
 		AuthUsername string `json:"auth_username"`
 		AuthPassword string `json:"auth_password"`
@@ -112,7 +121,6 @@ func (m *Monitoring) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
-
 	id, err := parseStringFlexible(raw.ID, "id")
 	if err != nil {
 		return err
@@ -168,9 +176,10 @@ func (m *Monitoring) UnmarshalJSON(data []byte) error {
 		CheckIntervalSeconds: checkIntervalSeconds,
 		LastResponseAt:       lastResponseAt,
 
-		HTTPMethod:  raw.HTTPMethod,
-		HTTPBody:    raw.HTTPBody,
-		HTTPHeaders: raw.HTTPHeaders,
+		HTTPMethod:         raw.HTTPMethod,
+		HTTPBody:           raw.HTTPBody,
+		HTTPHeaders:        raw.HTTPHeaders,
+		ResponseAssertions: raw.ResponseAssertions,
 
 		AuthUsername: raw.AuthUsername,
 		AuthPassword: raw.AuthPassword,
@@ -223,6 +232,8 @@ type RawObservation struct {
 	TransportError    *string           `json:"transport_error,omitempty"`
 	Connected         *bool             `json:"connected,omitempty"`
 	KeywordMatched    *bool             `json:"keyword_matched,omitempty"`
+	AssertionsPassed  *bool             `json:"assertions_passed,omitempty"`
+	FailedAssertion   *int              `json:"failed_assertion,omitempty"`
 	DNSRecordType     string            `json:"dns_record_type,omitempty"`
 	DNSExpectedValues []string          `json:"dns_expected_values,omitempty"`
 	DNSObservedValues []string          `json:"dns_observed_values,omitempty"`
