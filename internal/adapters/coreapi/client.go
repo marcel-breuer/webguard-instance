@@ -196,6 +196,10 @@ func (c *Client) PostDomainResult(ctx context.Context, payload monitor.DomainRes
 	return c.postCallbackJSON(ctx, "/domain-results", "post_domain_result", payload.IdempotencyKey, payload)
 }
 
+func (c *Client) PostContentResult(ctx context.Context, payload monitor.ContentResultPayload) error {
+	return c.postCallbackJSON(ctx, "/content-results", "post_content_result", payload.IdempotencyKey, payload)
+}
+
 func (c *Client) ClaimMonitoringJobs(ctx context.Context, payload monitor.ClaimMonitoringJobsRequest) ([]monitor.ClaimedJob, error) {
 	if strings.TrimSpace(payload.Location) == "" {
 		return nil, fmt.Errorf("claim location is empty")
@@ -399,6 +403,8 @@ func callbackPayloadWithReportedAt(payload any, reportedAt time.Time) any {
 		return payload
 	case monitor.DomainResultPayload:
 		payload.ReportedAt = &reportedAt
+		return payload
+	case monitor.ContentResultPayload:
 		return payload
 	default:
 		return payload

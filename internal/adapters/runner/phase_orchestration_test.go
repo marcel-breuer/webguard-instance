@@ -125,8 +125,9 @@ func TestRunResponseAndRunAuxiliaryFetchOnlyTheirPhases(t *testing.T) {
 		t.Fatalf("RunAuxiliary failed: %v", err)
 	}
 	calls = client.snapshotCalls()
-	if len(calls) != 3 || countCallsForPhase(calls, sslTypes) != 1 || countCallsForPhase(calls, domainTypes) != 1 {
-		t.Fatalf("expected RunAuxiliary to fetch SSL and domain types once each, got %#v", calls)
+	contentTypes := []monitor.Type{monitor.TypeHTTP}
+	if len(calls) != 4 || countCallsForPhase(calls, sslTypes) != 1 || countCallsForPhase(calls, domainTypes) != 1 || countCallsForPhase(calls, contentTypes) != 1 {
+		t.Fatalf("expected RunAuxiliary to fetch SSL, domain, and content types once each, got %#v", calls)
 	}
 }
 

@@ -34,12 +34,14 @@ type fakeCoreClient struct {
 	responseMonitorings []monitor.Monitoring
 	sslMonitorings      []monitor.Monitoring
 	domainMonitorings   []monitor.Monitoring
+	contentMonitorings  []monitor.Monitoring
 
 	calls []getMonitoringsCall
 
 	postedResponses []monitor.MonitoringResponsePayload
 	postedSSL       []monitor.SSLResultPayload
 	postedDomains   []monitor.DomainResultPayload
+	postedContent   []monitor.ContentResultPayload
 	claimedJobs     []monitor.ClaimedJob
 	claimRequests   []monitor.ClaimMonitoringJobsRequest
 	completedJobs   []completedJob
@@ -66,6 +68,9 @@ func (f *fakeCoreClient) GetMonitorings(_ context.Context, location string, type
 		types:    append([]monitor.Type(nil), types...),
 	})
 	f.mu.Unlock()
+	if len(types) == 1 && types[0] == monitor.TypeHTTP && len(f.contentMonitorings) > 0 {
+		return append([]monitor.Monitoring(nil), f.contentMonitorings...), nil
+	}
 
 	if slices.Contains(types, monitor.TypePing) || slices.Contains(types, monitor.TypeDNSRecord) {
 		return append([]monitor.Monitoring(nil), f.responseMonitorings...), nil
@@ -75,6 +80,13 @@ func (f *fakeCoreClient) GetMonitorings(_ context.Context, location string, type
 	}
 
 	return append([]monitor.Monitoring(nil), f.sslMonitorings...), nil
+}
+
+func (f *fakeCoreClient) PostContentResult(_ context.Context, payload monitor.ContentResultPayload) error {
+	f.mu.Lock()
+	f.postedContent = append(f.postedContent, payload)
+	f.mu.Unlock()
+	return nil
 }
 
 func (f *fakeCoreClient) PostMonitoringResponse(_ context.Context, payload monitor.MonitoringResponsePayload) error {
@@ -593,13 +605,14 @@ func TestRunMonitoringMaintenancePostsUnknown(t *testing.T) {
 	}
 
 	calls := client.snapshotCalls()
-	if len(calls) != 3 {
-		t.Fatalf("expected 3 monitoring fetch calls, got %d", len(calls))
+	if len(calls) != 4 {
+		t.Fatalf("expected 4 monitoring fetch calls including content checks, got %d", len(calls))
 	}
 
 	var foundResponseFetch bool
 	var foundSSLFetch bool
 	var foundDomainFetch bool
+	var foundContentFetch bool
 	for _, call := range calls {
 		if call.location != "de-1" {
 			t.Fatalf("expected location de-1, got %q", call.location)
@@ -628,6 +641,11 @@ func TestRunMonitoringMaintenancePostsUnknown(t *testing.T) {
 			continue
 		}
 
+		if len(call.types) == 1 && call.types[0] == monitor.TypeHTTP {
+			foundContentFetch = true
+			continue
+		}
+
 		t.Fatalf("unexpected type filter: %#v", call.types)
 	}
 
@@ -639,6 +657,9 @@ func TestRunMonitoringMaintenancePostsUnknown(t *testing.T) {
 	}
 	if !foundDomainFetch {
 		t.Fatalf("domain expiration fetch call missing")
+	}
+	if !foundContentFetch {
+		t.Fatalf("content check fetch call missing")
 	}
 
 	postedResponses := client.snapshotPostedResponses()
@@ -928,6 +949,10 @@ func (p *parallelPhasesClient) PostSSLResult(_ context.Context, _ monitor.SSLRes
 }
 
 func (p *parallelPhasesClient) PostDomainResult(_ context.Context, _ monitor.DomainResultPayload) error {
+	return nil
+}
+
+func (p *parallelPhasesClient) PostContentResult(_ context.Context, _ monitor.ContentResultPayload) error {
 	return nil
 }
 
